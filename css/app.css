@@ -163,5 +163,15 @@ input.locked-input[readonly]{background:#e8eef4;color:#1c2430;cursor:default}
 .issuer .warn{display:block;margin-top:8px;color:var(--warn);font-weight:700}
 .badge.kind.os{background:#fbe6e2;color:#9b2a1c}
 .badge.kind.cc{background:#ebe7f7;color:#3f3470}
+.badge.kind.cot{background:#e2f3f6;color:#0a4d6e}
+.badge.kind.rt{background:#e4f0e8;color:#2c4a3e}
+.big-choice.cotizacion{background:linear-gradient(135deg,#0a4d6e,#1a7a8c)}
+.big-choice.reporte{background:linear-gradient(135deg,#2c4a3e,#3d7a5a)}
+.cot-head{background:linear-gradient(135deg,#0a4d6e,#1B365D)}
+.rt-head{background:linear-gradient(135deg,#2c4a3e,#1B365D)}
+.line.cot{grid-template-columns:1fr 70px 70px 96px 56px}
+.line.cot>label:first-child{grid-column:1/-2}
+.meas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:420px){.line.cot{grid-template-columns:1fr 1fr 56px}.line.cot>label:first-child{grid-column:1/-1}}
 @media (max-width:420px){.sede-row{grid-template-columns:1fr 1.4fr 1fr}}
 @media print{.topbar,.actionbar{display:none}}

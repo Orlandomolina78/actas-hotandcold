@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1B365D">
-<meta name="description" content="Actas, órdenes de servicio y cuentas de cobro · HOT ANDA COLD SYSTEM SAS">
+<meta name="description" content="Actas, órdenes de servicio, cotizaciones, reportes técnicos y cuentas de cobro · HOT ANDA COLD SYSTEM SAS">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-64.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -48,6 +48,16 @@
       <span class="bc-n" id="nextOSLbl">No. 1042</span>
       <span class="bc-d">Servicio al cliente: valores, garantía y firma (1 hoja)</span>
     </button>
+    <button class="big-choice cotizacion" data-newdoc="cotizacion" type="button">
+      <span class="bc-k">Nueva</span><span class="bc-t">COTIZACIÓN</span>
+      <span class="bc-n" id="nextCOTLbl">COT-583</span>
+      <span class="bc-d">Oferta a nombre de Hot and Cold (1 hoja)</span>
+    </button>
+    <button class="big-choice reporte" data-newdoc="reporte" type="button">
+      <span class="bc-k">Nuevo</span><span class="bc-t">REPORTE TÉCNICO</span>
+      <span class="bc-n" id="nextRTLbl">RT-1</span>
+      <span class="bc-d">Diagnóstico, trabajos, fotos y firmas</span>
+    </button>
     <button class="big-choice cobro" data-newdoc="cobro" type="button">
       <span class="bc-k">Nueva</span><span class="bc-t">CUENTA DE COBRO</span>
       <span class="bc-n" id="nextCCLbl">CC-2026-001</span>
@@ -58,7 +68,7 @@
       <button class="btn ghost" data-go="history" type="button">&#128209; Historial</button>
       <button class="btn ghost" data-go="settings" type="button">&#9881;&#65039; Ajustes</button>
     </div>
-    <p class="note">&#128241; Las actas, órdenes, cuentas de cobro y el historial se guardan <b>solo en este equipo</b> (celular o computador). Funciona sin señal: el PDF se genera siempre y el correo sale solo cuando vuelva la conexión.</p>
+    <p class="note">&#128241; Las actas, órdenes, cotizaciones, reportes, cuentas de cobro y el historial se guardan <b>solo en este equipo</b> (celular o computador). Funciona sin señal: el PDF se genera siempre y el correo sale solo cuando vuelva la conexión.</p>
   </section>
 
   <!-- FORMULARIO -->
@@ -319,6 +329,185 @@
   </section>
 
   <!-- AJUSTES -->
+
+  <!-- COTIZACIÓN -->
+  <section id="view-cotizacion" class="view" hidden>
+    <form id="cotizacionForm" class="docform" novalidate autocomplete="off">
+      <div class="form-head cot-head">
+        <div><span class="fh-k">COTIZACIÓN</span>
+        <span class="fh-n">No. <b id="cotNum" class="os-num">583</b></span></div>
+        <span class="fh-d" id="cotDate"></span>
+      </div>
+      <fieldset class="card">
+        <legend><span class="sec">1</span> Datos del cliente</legend>
+        <label>Razón social o nombre<input name="cliente" list="clientesList" placeholder="Nombre del cliente"></label>
+        <div class="grid2">
+          <label>NIT / C.C.<input name="nit" inputmode="numeric"></label>
+          <label>Contacto<input name="contacto" placeholder="Nombre de quien recibe la oferta"></label>
+        </div>
+        <div class="grid2">
+          <label>Teléfono<input name="telefono" type="tel" inputmode="tel"></label>
+          <label>Ciudad<input name="ciudad"></label>
+        </div>
+        <label>Dirección<input name="direccion"></label>
+        <div class="grid2">
+          <label>Fecha de la oferta<input name="fecha" type="date"></label>
+          <label>Validez de la oferta (días)<input name="validezDias" inputmode="numeric"></label>
+        </div>
+        <div class="dest-box">
+          <div class="fld">
+            <span class="lbl">Copia de la empresa <small>(siempre se envía, no se puede quitar)</small></span>
+            <div class="locked-email js-company-email">hycsystem176746@gmail.com</div>
+          </div>
+          <label>Correo del cliente <small>(se puede cambiar en cada documento)</small><input name="correoCliente" type="email" inputmode="email" placeholder="correo@cliente.com"></label>
+        </div>
+      </fieldset>
+      <fieldset class="card">
+        <legend><span class="sec">2</span> Objeto y detalle</legend>
+        <label>Objeto / alcance de la oferta<textarea name="objeto" rows="3" placeholder="De acuerdo a la solicitud, se cotiza…"></textarea></label>
+        <div id="cotLines"></div>
+        <button type="button" class="btn add" id="cotAddLine">+ Agregar ítem</button>
+        <label class="switch"><input type="checkbox" name="aplicaIva"><span>Cobrar IVA (19 %)</span></label>
+        <div class="totals" id="cotTotals"></div>
+        <p class="note card-note">&#128179; Si el pago es realizado con tarjeta se sumará el 5% al valor final.</p>
+        <div class="fld"><span class="lbl">Formas de pago (se marcan en la cotización)</span><div class="chips" id="cotPagos"></div></div>
+      </fieldset>
+      <fieldset class="card">
+        <legend><span class="sec">3</span> Condiciones comerciales</legend>
+        <label>Forma de pago (texto)<textarea name="formaPagoTexto" rows="2"></textarea></label>
+        <label>Tiempo de entrega<input name="tiempoEntrega"></label>
+        <label>Garantía<textarea name="garantiaTexto" rows="2"></textarea></label>
+        <label>Observaciones<textarea name="observaciones" rows="3"></textarea></label>
+      </fieldset>
+      <fieldset class="card">
+        <legend><span class="sec">4</span> Firma del responsable</legend>
+        <div class="sigblock">
+          <h3>Responsable Hot and Cold</h3>
+          <div class="sigwrap"><canvas id="cotSigResp" aria-label="Firma del responsable"></canvas><span class="sighint">Firme aquí con el dedo</span></div>
+          <button type="button" class="btn small ghost" data-clear="cotSigResp">Borrar firma</button>
+          <div class="grid2">
+            <label>Nombre<input name="respNombre" placeholder="Nombre y apellido"></label>
+            <label>Cargo<input name="respCargo" placeholder="Ej. Representante legal"></label>
+          </div>
+        </div>
+      </fieldset>
+      <div class="errors js-errors" hidden></div>
+      <div class="spacer"></div>
+    </form>
+    <div class="actionbar">
+      <button type="button" class="btn ghost small" data-discard="cotizacion">Limpiar</button>
+      <button type="button" class="btn primary" data-generate="cotizacion" id="cotGenerate">Generar y enviar</button>
+    </div>
+  </section>
+
+  <!-- REPORTE TÉCNICO -->
+  <section id="view-reporte" class="view" hidden>
+    <form id="reporteForm" class="docform" novalidate autocomplete="off">
+      <div class="form-head rt-head">
+        <div><span class="fh-k">REPORTE TÉCNICO</span>
+        <span class="fh-n">No. <b id="rtNum" class="os-num">1</b></span></div>
+        <span class="fh-d" id="rtDate"></span>
+      </div>
+      <fieldset class="card">
+        <legend><span class="sec">1</span> Cliente y visita</legend>
+        <label>Cliente<input name="cliente" list="clientesList" placeholder="Nombre del cliente"></label>
+        <div class="grid2">
+          <label>Sede / sitio<input name="sede"></label>
+          <label>Teléfono<input name="telefono" type="tel" inputmode="tel"></label>
+        </div>
+        <label>Dirección<input name="direccion"></label>
+        <div class="grid2">
+          <label>Ciudad<input name="ciudad"></label>
+          <label>Fecha del servicio<input name="fecha" type="date"></label>
+        </div>
+        <div class="grid2">
+          <label>Técnico<input name="tecNombre"></label>
+          <label>C.C. del técnico<input name="tecCedula" inputmode="numeric"></label>
+        </div>
+        <label>Orden de servicio relacionada <small>(opcional, ej. 1042)</small><input name="osRef" inputmode="numeric" placeholder="No. de la OS, si aplica"></label>
+        <div class="dest-box">
+          <div class="fld">
+            <span class="lbl">Copia de la empresa <small>(siempre se envía, no se puede quitar)</small></span>
+            <div class="locked-email js-company-email">hycsystem176746@gmail.com</div>
+          </div>
+          <label>Correo del cliente <small>(se puede cambiar en cada documento)</small><input name="correoCliente" type="email" inputmode="email" placeholder="correo@cliente.com"></label>
+        </div>
+      </fieldset>
+      <fieldset class="card">
+        <legend><span class="sec">2</span> Equipo y tipo de servicio</legend>
+        <label>Tipo de equipo<input name="eqTipo" list="tiposEquipo" placeholder="Ej. Nevera, horno, hidrolavadora"></label>
+        <div class="grid2">
+          <label>Marca<input name="eqMarca" list="marcasEquipo"></label>
+          <label>Modelo<input name="eqModelo"></label>
+        </div>
+        <div class="grid2">
+          <label>Serie <small>(opcional)</small><input name="eqSerie"></label>
+          <label>Ubicación del equipo<input name="eqUbicacion" placeholder="Ej. cocina, cuarto de máquinas"></label>
+        </div>
+        <div class="fld"><span class="lbl">Tipo de servicio</span><div class="chips" id="rtTipos"></div></div>
+      </fieldset>
+      <fieldset class="card">
+        <legend><span class="sec">3</span> Diagnóstico y trabajo</legend>
+        <label>Motivo / falla reportada<textarea name="falla" rows="2"></textarea></label>
+        <label>Diagnóstico<textarea name="diagnostico" rows="3"></textarea></label>
+        <label>Trabajos realizados<textarea name="trabajos" rows="3"></textarea></label>
+        <label>Repuestos / materiales usados<textarea name="repuestos" rows="2"></textarea></label>
+        <label>Estado final del equipo<input name="estadoFinal" list="rtEstados" placeholder="Ej. Operativo, requiere reparación"></label>
+        <datalist id="rtEstados">
+          <option value="Operativo">
+          <option value="Operativo con recomendaciones">
+          <option value="Requiere reparación">
+          <option value="No operativo">
+          <option value="Entregado a satisfacción">
+        </datalist>
+        <label>Recomendaciones<textarea name="recomendaciones" rows="2"></textarea></label>
+      </fieldset>
+      <fieldset class="card">
+        <legend><span class="sec">4</span> Mediciones <small>(opcional)</small></legend>
+        <div class="meas">
+          <label>Voltaje<input name="medVoltaje" placeholder="Ej. 110 V / 220 V"></label>
+          <label>Amperaje<input name="medAmperaje" placeholder="Ej. 3.2 A"></label>
+          <label>Presión alta<input name="medPresionAlta" placeholder="Ej. 250 psi"></label>
+          <label>Presión baja<input name="medPresionBaja" placeholder="Ej. 65 psi"></label>
+          <label>Temperaturas<input name="medTemperaturas" placeholder="Ej. evap. -10 °C / cond. 38 °C"></label>
+          <label>Refrigerante<input name="medRefrigerante" placeholder="Ej. R-134a, 400 g"></label>
+        </div>
+      </fieldset>
+      <fieldset class="card">
+        <legend><span class="sec">5</span> Fotos (antes / después)</legend>
+        <p class="note">Se comprimen en el celular y salen en el PDF (si hay fotos, el reporte puede ocupar 2 hojas).</p>
+        <div class="row2">
+          <label class="btn photo">&#128247; Tomar foto<input type="file" accept="image/*" capture="environment" id="rtCamera" hidden></label>
+          <label class="btn photo ghost">&#128444;&#65039; Galería<input type="file" accept="image/*" multiple id="rtGallery" hidden></label>
+        </div>
+        <div id="rtPhotos" class="photos"></div>
+      </fieldset>
+      <fieldset class="card">
+        <legend><span class="sec">6</span> Firmas</legend>
+        <div class="sigblock">
+          <h3>Cliente / quien recibe</h3>
+          <div class="sigwrap"><canvas id="rtSigCli" aria-label="Firma del cliente"></canvas><span class="sighint">Firme aquí con el dedo</span></div>
+          <button type="button" class="btn small ghost" data-clear="rtSigCli">Borrar firma</button>
+          <div class="grid2">
+            <label>Nombre<input name="cliNombre" placeholder="Nombre y apellido"></label>
+            <label>C.C.<input name="cliCedula" inputmode="numeric"></label>
+          </div>
+        </div>
+        <div class="sigblock">
+          <h3>Técnico Hot and Cold</h3>
+          <div class="sigwrap"><canvas id="rtSigTec" aria-label="Firma del técnico"></canvas><span class="sighint">Firme aquí con el dedo</span></div>
+          <button type="button" class="btn small ghost" data-clear="rtSigTec">Borrar firma</button>
+        </div>
+      </fieldset>
+      <div class="errors js-errors" hidden></div>
+      <div class="spacer"></div>
+    </form>
+    <div class="actionbar">
+      <button type="button" class="btn ghost small" data-discard="reporte">Limpiar</button>
+      <button type="button" class="btn primary" data-generate="reporte" id="rtGenerate">Generar y enviar</button>
+    </div>
+  </section>
+
   <section id="view-settings" class="view" hidden>
     <form id="settingsForm" novalidate autocomplete="off">
       <fieldset class="card">
@@ -392,7 +581,24 @@
           <label>Próxima orden de servicio No.<input name="nextOS" type="number" min="1" inputmode="numeric"></label>
           <label>Próxima cuenta de cobro<input name="nextCC" type="number" min="1" inputmode="numeric"></label>
         </div>
-        <p class="note">Si usan la app en dos celulares, arranquen cada uno en un rango distinto (por ejemplo 1 y 501) para no repetir números.</p>
+        <div class="grid2">
+          <label>Próxima cotización No.<input name="nextCOT" type="number" min="1" inputmode="numeric"></label>
+          <label>Próximo reporte técnico No.<input name="nextRT" type="number" min="1" inputmode="numeric"></label>
+        </div>
+        <p class="note">Las cotizaciones siguen después de la COT 582 (última hallada en el correo y los archivos). El reporte técnico empieza en el No. 1. Si usan la app en dos celulares, arranquen cada uno en un rango distinto para no repetir números. REC, ENT y la cuenta de cobro se reinician cada año; la orden, la cotización y el reporte no.</p>
+      </fieldset>
+      <fieldset class="card">
+        <legend>Condiciones de la cotización (predeterminadas)</legend>
+        <p class="note">Salen prellenadas en cada cotización nueva; se pueden cambiar en esa oferta.</p>
+        <label>Validez (días)<input name="cotValidezDias" type="number" min="1" inputmode="numeric"></label>
+        <label>Forma de pago (texto)<textarea name="cotFormaPago" rows="2"></textarea></label>
+        <label>Tiempo de entrega<input name="cotTiempoEntrega"></label>
+        <label>Garantía<textarea name="cotGarantia" rows="2"></textarea></label>
+        <label>Observaciones predeterminadas<textarea name="cotObservaciones" rows="3"></textarea></label>
+        <div class="grid2">
+          <label>Nombre del responsable<input name="cotRespNombre"></label>
+          <label>Cargo del responsable<input name="cotRespCargo"></label>
+        </div>
       </fieldset>
       <fieldset class="card">
         <legend>Clientes</legend>

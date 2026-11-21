@@ -1,7 +1,7 @@
 /* Hot and Cold · Actas — lógica de la interfaz */
 (function () {
   'use strict';
-  var APP_VERSION = '1.3.1';
+  var APP_VERSION = '1.4.0';
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
@@ -32,7 +32,7 @@
   }
 
   /* ---------- navegación por hash (el botón atrás de Android funciona) ---------- */
-  var VIEWS = { home: 'Actas de equipos', form: '', orden: 'Orden de servicio', cobro: 'Cuenta de cobro', history: 'Historial', settings: 'Ajustes' };
+  var VIEWS = { home: 'Actas de equipos', form: '', orden: 'Orden de servicio', cobro: 'Cuenta de cobro', cotizacion: 'Cotización', reporte: 'Reporte técnico', history: 'Historial', settings: 'Ajustes' };
   function go(v) { if (location.hash !== '#' + v) location.hash = v; else render(); }
   function currentView() { var h = (location.hash || '#home').slice(1); return VIEWS.hasOwnProperty(h) ? h : 'home'; }
   function render() {
@@ -45,7 +45,7 @@
     if (v === 'history') renderHistory();
     if (v === 'settings') renderSettings();
     if (v === 'form') { if (!$('#items').children.length) openForm(kind); setTimeout(resizePads, 30); }
-    if (v === 'orden' || v === 'cobro') { (docInit[v] ? Promise.resolve() : openDoc(v)).then(function () { setTimeout(resizePads, 30); }); }
+    if (v === 'orden' || v === 'cobro' || v === 'cotizacion' || v === 'reporte') { (docInit[v] ? Promise.resolve() : openDoc(v)).then(function () { setTimeout(resizePads, 30); }); }
   }
 
   /* ---------- red ---------- */
@@ -63,6 +63,8 @@
     $('#nextEntLbl').textContent = HC.previewConsecutive(S, 'entrega');
     $('#nextOSLbl').textContent = 'No. ' + HC.previewConsecutive(S, 'orden').replace(/^OS-/, '');
     $('#nextCCLbl').textContent = HC.previewConsecutive(S, 'cobro');
+    $('#nextCOTLbl').textContent = HC.previewConsecutive(S, 'cotizacion');
+    $('#nextRTLbl').textContent = HC.previewConsecutive(S, 'reporte');
     var all = await HC.listActas();
     var pend = all.filter(function (a) { return a.status !== 'enviado'; });
     var c = $('#outboxCard');
@@ -251,6 +253,8 @@
   function padChanged(id) {
     if (/^os/.test(id)) saveDocDraftSoon('orden');
     else if (/^cc/.test(id)) saveDocDraftSoon('cobro');
+    else if (/^cot/.test(id)) saveDocDraftSoon('cotizacion');
+    else if (/^rt/.test(id)) saveDocDraftSoon('reporte');
     else saveDraftSoon();
   }
   function resizePads() {
@@ -407,7 +411,7 @@
   }
   function pdfFile(a) { return new File([a.pdf], a.id + '_' + (a.cliente || 'acta').replace(/[^\w-]+/g, '_') + '.pdf', { type: 'application/pdf' }); }
   function shareText(a) {
-    if (a.kind === 'orden' || a.kind === 'cobro') {
+    if (a.kind === 'orden' || a.kind === 'cobro' || a.kind === 'cotizacion' || a.kind === 'reporte') {
       var head = a.kind === 'cobro' ? HC.docLabel(a) + ' · ' + ((S.persona && S.persona.nombre) || '') : HC.docLabel(a) + ' · ' + S.empresa.nombre;
       var foot = a.kind === 'cobro' ? ((S.persona && S.persona.nombre) || '') + ' · Tel. ' + ((S.persona && S.persona.telefono) || '') : S.empresa.marca + ' · Tel. ' + S.empresa.tel1 + ' · ' + S.empresa.email;
       return [head, 'Cliente: ' + a.cliente, 'Fecha: ' + nowLabel(a.createdAt), HC.resumenTexto(a), '', foot].join('\n');
@@ -489,16 +493,18 @@
     var list = await HC.listActas();
     var box = $('#historyList');
     if (!list.length) { box.innerHTML = '<div class="empty">Todavía no hay documentos en este equipo.</div>'; return; }
-    var KB = { entrega: ['Entrega', 'ent'], retiro: ['Recepción', ''], orden: ['Orden de servicio', 'os'], cobro: ['Cuenta de cobro', 'cc'] };
+    var KB = { entrega: ['Entrega', 'ent'], retiro: ['Recepción', ''], orden: ['Orden de servicio', 'os'], cobro: ['Cuenta de cobro', 'cc'], cotizacion: ['Cotización', 'cot'], reporte: ['Reporte técnico', 'rt'] };
     box.innerHTML = list.map(function (a) {
       var det;
       if (a.kind === 'orden') det = [a.equipo && a.equipo.tipo, a.equipo && a.equipo.marca, 'Total ' + HC.money(a.total)].filter(Boolean).join(' · ');
       else if (a.kind === 'cobro') det = 'Valor ' + HC.money(a.total) + ' · ' + String(a.concepto || '').slice(0, 60);
+      else if (a.kind === 'cotizacion') det = 'Total ' + HC.money(a.total) + (a.objeto ? ' · ' + String(a.objeto).slice(0, 50) : '');
+      else if (a.kind === 'reporte') det = [a.equipo && a.equipo.tipo, a.equipo && a.equipo.marca, a.estadoFinal].filter(Boolean).join(' · ');
       else det = (a.items || []).map(function (it) {
         return [it.tipo, it.marca, it.modelo, it.serie ? ('Serie ' + it.serie) : '', it.activo ? ('Activo ' + it.activo) : ''].filter(Boolean).join(' · ');
       }).join(' | ');
       var kb = KB[a.kind] || KB.entrega;
-      var shown = a.kind === 'orden' ? 'OS No. ' + String(a.id).replace(/^OS-/, '') : a.id;
+      var shown = a.kind === 'orden' ? 'OS No. ' + String(a.id).replace(/^OS-/, '') : a.kind === 'cotizacion' ? 'COT No. ' + String(a.id).replace(/^COT-/, '') : a.kind === 'reporte' ? 'RT No. ' + String(a.id).replace(/^RT-/, '') : a.id;
       return '<div class="hcard" data-id="' + esc(a.id) + '">' +
         '<div class="hc-top"><span class="hc-id">' + esc(shown) + '</span><span class="badge kind ' + kb[1] + '">' + kb[0] + '</span></div>' +
         '<div class="hc-meta">' + esc(a.cliente) + (a.oc ? ' · ' + esc(a.oc) : '') + '<br>' + esc(nowLabel(a.createdAt)) + ' · ' + esc(det) + '</div>' +
@@ -533,11 +539,16 @@
     var EST = { bueno: 'Bueno', regular: 'Regular', malo: 'Malo' };
     var rows = [head];
     list.forEach(function (a) {
-      if (a.kind === 'orden' || a.kind === 'cobro') {
+      if (a.kind === 'orden' || a.kind === 'cobro' || a.kind === 'cotizacion' || a.kind === 'reporte') {
         var env = a.status === 'enviado' ? 'Correo enviado ' + nowLabel(a.sentAt) : 'Correo pendiente de envío';
         if (a.kind === 'orden') {
           var e = a.equipo || {};
           rows.push(['', HCPDF.fmtDate(a.createdAt), 'Orden de servicio', a.cliente, [a.direccion, a.ciudad].filter(Boolean).join(', '), a.ticket, e.tipo, e.marca, e.modelo, e.serie, '', a.tipoServicio, '', (a.firmaTecnico || {}).nombre, 'OS No. ' + a.numero, ['Total ' + HC.money(a.total), a.falla ? 'Falla: ' + a.falla : '', a.observaciones || '', env].filter(Boolean).join(' | ')]);
+        } else if (a.kind === 'cotizacion') {
+          rows.push(['', HCPDF.fmtDate(a.createdAt), 'Cotización', a.cliente, [a.direccion, a.ciudad].filter(Boolean).join(', '), '', '', '', '', '', '', a.objeto || '', '', (a.firmaResponsable || {}).nombre, a.id, ['Total ' + HC.money(a.total), env].join(' | ')]);
+        } else if (a.kind === 'reporte') {
+          var er = a.equipo || {};
+          rows.push(['', HCPDF.fmtDate(a.createdAt), 'Reporte técnico', a.cliente, [a.sede, a.direccion, a.ciudad].filter(Boolean).join(', '), a.osRef || '', er.tipo, er.marca, er.modelo, er.serie, '', a.tipoServicio, a.estadoFinal || '', (a.firmaTecnico || {}).nombre, a.id, [a.diagnostico || '', a.trabajos || '', env].filter(Boolean).join(' | ')]);
         } else {
           rows.push(['', HCPDF.fmtDate(a.createdAt), 'Cuenta de cobro', a.cliente, [a.direccion, a.ciudad].filter(Boolean).join(', '), '', '', '', '', '', '', a.concepto, '', '', a.id, ['Valor ' + HC.money(a.total), env].join(' | ')]);
         }
@@ -568,7 +579,7 @@
   async function renderSettings() {
     S = await HC.getSettings();
     var f = $('#settingsForm');
-    $$('input[name]', f).forEach(function (i) { var v = getPath(S, i.name); i.value = v == null ? '' : v; });
+    $$('input[name], textarea[name]', f).forEach(function (i) { var v = getPath(S, i.name); i.value = v == null ? '' : v; });
     $('#clientsEditor').innerHTML = '';
     (S.clientes || []).forEach(addClientEditor);
     $('#clientesList').innerHTML = (S.clientes || []).map(function (c) { return '<option value="' + esc(c.nombre) + '">'; }).join('');
@@ -592,7 +603,7 @@
     var cur = await HC.getSettings();
     var f = $('#settingsForm');
     var errs = [];
-    $$('input[name]', f).forEach(function (i) {
+    $$('input[name], textarea[name]', f).forEach(function (i) {
       var v = i.value.trim();
       if (i.type === 'number') v = parseInt(v, 10) || 1;
       setPath(cur, i.name, v);
@@ -621,15 +632,20 @@
     } catch (e) { out.textContent = '❌ ' + (e.message || e); }
   }
 
-  /* ================= ORDEN DE SERVICIO y CUENTA DE COBRO (v1.3.1) ================= */
-  var DOCF = { orden: '#ordenForm', cobro: '#cobroForm' };
-  var PADS_OF = { orden: ['osSigCli', 'osSigTec'], cobro: ['ccSigEmi', 'ccSigCli'] };
+  /* ================= ORDEN, CUENTA, COTIZACIÓN y REPORTE (v1.4.0) ================= */
+  var DOCF = { orden: '#ordenForm', cobro: '#cobroForm', cotizacion: '#cotizacionForm', reporte: '#reporteForm' };
+  var PADS_OF = { orden: ['osSigCli', 'osSigTec'], cobro: ['ccSigEmi', 'ccSigCli'], cotizacion: ['cotSigResp'], reporte: ['rtSigCli', 'rtSigTec'] };
   var DOC_FIELDS = {
     orden: ['cliente', 'nit', 'telefono', 'direccion', 'ciudad', 'ticket', 'visita', 'correoCliente', 'eqTipo', 'eqMarca', 'eqModelo', 'eqSerie', 'falla', 'observaciones', 'cliNombre', 'cliCedula', 'tecNombre', 'tecCedula'],
-    cobro: ['cliente', 'nit', 'telefono', 'direccion', 'ciudad', 'correoCliente', 'ciudadExp', 'fecha', 'concepto', 'pilaNumero', 'pilaPeriodo', 'recNombre', 'recCedula']
+    cobro: ['cliente', 'nit', 'telefono', 'direccion', 'ciudad', 'correoCliente', 'ciudadExp', 'fecha', 'concepto', 'pilaNumero', 'pilaPeriodo', 'recNombre', 'recCedula'],
+    cotizacion: ['cliente', 'nit', 'contacto', 'telefono', 'direccion', 'ciudad', 'correoCliente', 'fecha', 'validezDias', 'objeto', 'formaPagoTexto', 'tiempoEntrega', 'garantiaTexto', 'observaciones', 'respNombre', 'respCargo'],
+    reporte: ['cliente', 'sede', 'telefono', 'direccion', 'ciudad', 'correoCliente', 'fecha', 'tecNombre', 'tecCedula', 'osRef', 'eqTipo', 'eqMarca', 'eqModelo', 'eqSerie', 'eqUbicacion', 'falla', 'diagnostico', 'trabajos', 'repuestos', 'estadoFinal', 'recomendaciones', 'medVoltaje', 'medAmperaje', 'medPresionAlta', 'medPresionBaja', 'medTemperaturas', 'medRefrigerante', 'cliNombre', 'cliCedula']
   };
+  var LINE_BOX = { orden: '#osLines', cobro: '#ccLines', cotizacion: '#cotLines' };
+  var GEN_BTN = { orden: '#osGenerate', cobro: '#ccGenerate', cotizacion: '#cotGenerate', reporte: '#rtGenerate' };
   var docInit = {}, docTimer = {}, docRestoring = false;
-  var MAX_LINES = { orden: 10, cobro: 8 };
+  var MAX_LINES = { orden: 10, cobro: 8, cotizacion: 10 };
+  var rtPhotos = [];
 
   function digits(v) { return parseInt(String(v == null ? '' : v).replace(/\D/g, ''), 10) || 0; }
   function fmtNum(n) { n = digits(n); return n ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : ''; }
@@ -639,13 +655,24 @@
       .formatToParts(new Date()).forEach(function (x) { o[x.type] = x.value; });
     return o.year + '-' + o.month + '-' + o.day + 'T' + o.hour + ':' + o.minute;
   }
+  function localDay() { return localNow().slice(0, 10); }
   function docForm(k) { return $(DOCF[k]); }
   function docBlank(k) {
     if (k === 'orden') return {
       ciudad: 'Bogotá D.C.', visita: localNow(), tipoServicio: 'Reparación', lineas: [{}], aplicaIva: false, formaPago: [], garantia: '90',
       tecNombre: S.tecnico.nombre || '', tecCedula: S.tecnico.cedula || ''
     };
-    return { ciudad: 'Bogotá D.C.', ciudadExp: (S.persona && S.persona.ciudad) || 'Bogotá D.C.', fecha: localNow().slice(0, 10), items: [{ cant: 1 }], retencion: '' };
+    if (k === 'cotizacion') return {
+      ciudad: 'Bogotá D.C.', fecha: localDay(), validezDias: String(S.cotValidezDias || 30), items: [{ cant: 1, unidad: 'und' }],
+      aplicaIva: true, formaPago: [], formaPagoTexto: S.cotFormaPago || '', tiempoEntrega: S.cotTiempoEntrega || '',
+      garantiaTexto: S.cotGarantia || '', observaciones: S.cotObservaciones || '',
+      respNombre: S.cotRespNombre || S.tecnico.nombre || '', respCargo: S.cotRespCargo || ''
+    };
+    if (k === 'reporte') return {
+      ciudad: 'Bogotá D.C.', fecha: localDay(), tipoServicio: 'Correctivo',
+      tecNombre: S.tecnico.nombre || '', tecCedula: S.tecnico.cedula || '', fotos: []
+    };
+    return { ciudad: 'Bogotá D.C.', ciudadExp: (S.persona && S.persona.ciudad) || 'Bogotá D.C.', fecha: localDay(), items: [{ cant: 1 }], retencion: '' };
   }
   function personaMissing() {
     var P = S.persona || {}, miss = [];
@@ -667,6 +694,32 @@
       (miss.length ? '<span class="warn">&#9888;&#65039; Faltan sus datos: ' + esc(miss.join(', ')) + '. Llénelos una vez en Ajustes › Mis datos (saldrán en blanco mientras tanto).</span>' : '');
   }
 
+  function renderRtPhotos() {
+    var box = $('#rtPhotos'); if (!box) return;
+    box.innerHTML = '';
+    rtPhotos.forEach(function (ph, i) {
+      var d = document.createElement('div'); d.className = 'ph';
+      d.innerHTML = '<img alt="Foto ' + (i + 1) + '"><button type="button" aria-label="Quitar foto">&times;</button>' +
+        '<select data-tag><option value="">Etiqueta</option><option value="Antes">Antes</option><option value="Después">Después</option></select>' +
+        '<input placeholder="Descripción (opcional)">';
+      $('img', d).src = ph.data;
+      var sel = $('select', d); sel.value = ph.tag || '';
+      sel.addEventListener('change', function () { ph.tag = sel.value; saveDocDraftSoon('reporte'); });
+      var inp = $('input', d); inp.value = ph.caption || '';
+      inp.addEventListener('input', function () { ph.caption = inp.value; saveDocDraftSoon('reporte'); });
+      $('button', d).addEventListener('click', function () { rtPhotos.splice(i, 1); renderRtPhotos(); saveDocDraftSoon('reporte'); });
+      box.appendChild(d);
+    });
+  }
+  async function onRtFiles(e) {
+    var files = Array.prototype.slice.call(e.target.files || []);
+    for (var i = 0; i < files.length; i++) {
+      try { rtPhotos.push(await compressImage(files[i])); } catch (err) { toast(err.message); }
+    }
+    e.target.value = '';
+    renderRtPhotos(); saveDocDraftSoon('reporte');
+  }
+
   async function openDoc(k, fresh) {
     S = await HC.getSettings();
     var draft = fresh ? null : await HC.kvGet('draft_' + k);
@@ -676,10 +729,18 @@
       $('#osDate').textContent = nowLabel(now) + '\n(hora de Bogotá)';
       $('#osTipos').innerHTML = HCDOCS.TIPOS_OS.map(function (t) { return '<label class="chip"><input type="radio" name="tipoServicio" value="' + esc(t) + '"><span>' + esc(t) + '</span></label>'; }).join('');
       $('#osPagos').innerHTML = HCDOCS.PAGOS_OS.map(function (t) { return '<label class="chip"><input type="checkbox" name="formaPago" value="' + esc(t) + '"><span>' + esc(t) + '</span></label>'; }).join('');
-    } else {
+    } else if (k === 'cobro') {
       $('#ccNum').textContent = HC.previewConsecutive(S, 'cobro');
       $('#ccDate').textContent = nowLabel(now) + '\n(hora de Bogotá)';
       renderIssuer();
+    } else if (k === 'cotizacion') {
+      $('#cotNum').textContent = HC.previewConsecutive(S, 'cotizacion').replace(/^COT-/, '');
+      $('#cotDate').textContent = nowLabel(now) + '\n(hora de Bogotá)';
+      $('#cotPagos').innerHTML = HCDOCS.PAGOS_OS.map(function (t) { return '<label class="chip"><input type="checkbox" name="formaPago" value="' + esc(t) + '"><span>' + esc(t) + '</span></label>'; }).join('');
+    } else if (k === 'reporte') {
+      $('#rtNum').textContent = HC.previewConsecutive(S, 'reporte').replace(/^RT-/, '');
+      $('#rtDate').textContent = nowLabel(now) + '\n(hora de Bogotá)';
+      $('#rtTipos').innerHTML = HCDOCS.TIPOS_RT.map(function (t) { return '<label class="chip"><input type="radio" name="tipoServicio" value="' + esc(t) + '"><span>' + esc(t) + '</span></label>'; }).join('');
     }
     $('#clientesList').innerHTML = (S.clientes || []).map(function (c) { return '<option value="' + esc(c.nombre) + '">'; }).join('');
     $$('.js-company-email').forEach(function (e) { e.textContent = S.empresa.email || HC.COMPANY_EMAIL; });
@@ -692,16 +753,25 @@
     docRestoring = true;
     var f = docForm(k);
     DOC_FIELDS[k].forEach(function (n) { if (f.elements[n]) f.elements[n].value = d[n] || ''; });
-    var box = $(k === 'orden' ? '#osLines' : '#ccLines'); box.innerHTML = '';
-    var lines = k === 'orden' ? d.lineas : d.items;
-    (lines && lines.length ? lines : [{}]).forEach(function (l) { addLine(k, l); });
+    if (LINE_BOX[k]) {
+      var box = $(LINE_BOX[k]); box.innerHTML = '';
+      var lines = k === 'orden' ? d.lineas : d.items;
+      (lines && lines.length ? lines : [{}]).forEach(function (l) { addLine(k, l); });
+    }
     if (k === 'orden') {
       $$('input[name="tipoServicio"]', f).forEach(function (r) { r.checked = r.value === d.tipoServicio; });
       $$('input[name="formaPago"]', f).forEach(function (c) { c.checked = (d.formaPago || []).indexOf(c.value) >= 0; });
       $$('input[name="garantia"]', f).forEach(function (r) { r.checked = r.value === d.garantia; });
       f.elements.aplicaIva.checked = !!d.aplicaIva;
-    } else {
+    } else if (k === 'cobro') {
       $$('input[name="retencion"]', f).forEach(function (r) { r.checked = r.value === (d.retencion || ''); });
+    } else if (k === 'cotizacion') {
+      $$('input[name="formaPago"]', f).forEach(function (c) { c.checked = (d.formaPago || []).indexOf(c.value) >= 0; });
+      f.elements.aplicaIva.checked = d.aplicaIva !== false;
+    } else if (k === 'reporte') {
+      $$('input[name="tipoServicio"]', f).forEach(function (r) { r.checked = r.value === d.tipoServicio; });
+      rtPhotos = (d.fotos || []).slice();
+      renderRtPhotos();
     }
     PADS_OF[k].forEach(function (id) { setPadData(id, d[id] || null); });
     updateTotals(k);
@@ -710,20 +780,37 @@
 
   function addLine(k, l) {
     l = l || {};
-    var box = $(k === 'orden' ? '#osLines' : '#ccLines');
+    var box = $(LINE_BOX[k]);
     if (box.children.length >= MAX_LINES[k]) { toast('Máximo ' + MAX_LINES[k] + ' líneas para que quepa en una hoja'); return null; }
     var d = document.createElement('div');
-    d.className = 'line' + (k === 'cobro' ? ' cc' : '');
-    d.innerHTML = '<label>Descripción<input data-l="desc"></label>' +
-      (k === 'cobro' ? '<label>Cant.<input data-l="cant" inputmode="numeric"></label><label>Valor unitario<input data-l="vu" inputmode="numeric" placeholder="$"></label>'
-        : '<label>Valor<input data-l="valor" inputmode="numeric" placeholder="$"></label>') +
-      '<button type="button" class="btn tiny danger" aria-label="Quitar línea">&times;</button>';
+    if (k === 'cotizacion') {
+      d.className = 'line cot';
+      d.innerHTML = '<label>Descripción<input data-l="desc"></label>' +
+        '<label>Cant.<input data-l="cant" inputmode="numeric"></label>' +
+        '<label>Und.<input data-l="unidad" list="undList"></label>' +
+        '<label>Vr. unitario<input data-l="vu" inputmode="numeric" placeholder="$"></label>' +
+        '<button type="button" class="btn tiny danger" aria-label="Quitar línea">&times;</button>';
+      if (!$('#undList')) {
+        var dl = document.createElement('datalist'); dl.id = 'undList';
+        dl.innerHTML = (HCDOCS.UNIDADES_COT || []).map(function (u) { return '<option value="' + u + '">'; }).join('');
+        document.body.appendChild(dl);
+      }
+    } else {
+      d.className = 'line' + (k === 'cobro' ? ' cc' : '');
+      d.innerHTML = '<label>Descripción<input data-l="desc"></label>' +
+        (k === 'cobro' ? '<label>Cant.<input data-l="cant" inputmode="numeric"></label><label>Valor unitario<input data-l="vu" inputmode="numeric" placeholder="$"></label>'
+          : '<label>Valor<input data-l="valor" inputmode="numeric" placeholder="$"></label>') +
+        '<button type="button" class="btn tiny danger" aria-label="Quitar línea">&times;</button>';
+    }
     $('[data-l="desc"]', d).value = l.desc || '';
-    if (k === 'cobro') { $('[data-l="cant"]', d).value = l.cant || 1; $('[data-l="vu"]', d).value = fmtNum(l.vu); }
-    else $('[data-l="valor"]', d).value = fmtNum(l.valor);
+    if (k === 'cobro' || k === 'cotizacion') {
+      $('[data-l="cant"]', d).value = l.cant || 1;
+      $('[data-l="vu"]', d).value = fmtNum(l.vu);
+      if (k === 'cotizacion') $('[data-l="unidad"]', d).value = l.unidad || 'und';
+    } else $('[data-l="valor"]', d).value = fmtNum(l.valor);
     $$('[data-l="valor"],[data-l="vu"]', d).forEach(function (i) { i.addEventListener('blur', function () { i.value = fmtNum(i.value); }); });
     $('button', d).addEventListener('click', function () {
-      if (box.children.length <= 1) { $$('input', d).forEach(function (i) { i.value = i.dataset.l === 'cant' ? 1 : ''; }); }
+      if (box.children.length <= 1) { $$('input', d).forEach(function (i) { i.value = i.dataset.l === 'cant' ? 1 : (i.dataset.l === 'unidad' ? 'und' : ''); }); }
       else d.remove();
       updateTotals(k); saveDocDraftSoon(k);
     });
@@ -731,29 +818,42 @@
     return d;
   }
   function collectLines(k) {
-    return $$((k === 'orden' ? '#osLines' : '#ccLines') + ' .line').map(function (d) {
+    if (!LINE_BOX[k]) return [];
+    return $$(LINE_BOX[k] + ' .line').map(function (d) {
       var desc = $('[data-l="desc"]', d).value.trim();
-      if (k === 'cobro') return { desc: desc, cant: digits($('[data-l="cant"]', d).value) || 1, vu: digits($('[data-l="vu"]', d).value) };
+      if (k === 'cobro' || k === 'cotizacion') {
+        var row = { desc: desc, cant: digits($('[data-l="cant"]', d).value) || 1, vu: digits($('[data-l="vu"]', d).value) };
+        if (k === 'cotizacion') row.unidad = ($('[data-l="unidad"]', d).value || 'und').trim();
+        return row;
+      }
       return { desc: desc, valor: digits($('[data-l="valor"]', d).value) };
     });
   }
   function collectDoc(k) {
     var f = docForm(k), d = { kind: k };
-    DOC_FIELDS[k].forEach(function (n) { d[n] = (f.elements[n].value || '').trim(); });
+    DOC_FIELDS[k].forEach(function (n) { d[n] = (f.elements[n] && f.elements[n].value || '').trim(); });
     if (k === 'orden') {
       d.lineas = collectLines(k);
       var t = $('input[name="tipoServicio"]:checked', f); d.tipoServicio = t ? t.value : '';
       d.formaPago = $$('input[name="formaPago"]:checked', f).map(function (c) { return c.value; });
       var g = $('input[name="garantia"]:checked', f); d.garantia = g ? g.value : '';
       d.aplicaIva = f.elements.aplicaIva.checked;
-    } else {
+    } else if (k === 'cobro') {
       d.items = collectLines(k);
       var r = $('input[name="retencion"]:checked', f); d.retencion = r ? r.value : '';
+    } else if (k === 'cotizacion') {
+      d.items = collectLines(k);
+      d.formaPago = $$('input[name="formaPago"]:checked', f).map(function (c) { return c.value; });
+      d.aplicaIva = f.elements.aplicaIva.checked;
+    } else if (k === 'reporte') {
+      var ts = $('input[name="tipoServicio"]:checked', f); d.tipoServicio = ts ? ts.value : '';
+      d.fotos = rtPhotos.slice();
     }
     PADS_OF[k].forEach(function (id) { d[id] = pads[id] && pads[id].url ? pads[id].url : null; });
     return d;
   }
   function updateTotals(k) {
+    if (k === 'reporte') return;
     var lines = collectLines(k), m = HCDOCS.money;
     if (k === 'orden') {
       var f = docForm(k);
@@ -763,7 +863,16 @@
         '<div class="t-row"><span>IVA' + (f.elements.aplicaIva.checked ? ' (19 %)' : '') + '</span><b>' + (f.elements.aplicaIva.checked ? m(t.iva) : 'No aplica') + '</b></div>' +
         '<div class="t-row t-total"><span>TOTAL</span><span id="osTotal">' + m(t.total) + '</span></div>' +
         (tarjeta ? '<div class="t-card">Pagando con tarjeta (+5 %): ' + m(t.conTarjeta) + '</div>' : '');
-    } else {
+    } else if (k === 'cotizacion') {
+      var fc = docForm(k);
+      var tc = HCDOCS.totalsCOT({ items: lines, aplicaIva: fc.elements.aplicaIva.checked, ivaPct: 19 });
+      var tarj = $$('input[name="formaPago"]:checked', fc).some(function (c) { return c.value === 'Tarjeta (Bold)'; });
+      $('#cotTotals').innerHTML = '<div class="t-row"><span>Subtotal</span><b>' + m(tc.subtotal) + '</b></div>' +
+        '<div class="t-row"><span>IVA' + (fc.elements.aplicaIva.checked ? ' (19 %)' : '') + '</span><b>' + (fc.elements.aplicaIva.checked ? m(tc.iva) : 'No aplica') + '</b></div>' +
+        '<div class="t-row t-total"><span>TOTAL</span><span id="cotTotal">' + m(tc.total) + '</span></div>' +
+        '<div class="t-words" id="cotWords">' + esc(numeroALetras(tc.total)) + '</div>' +
+        (tarj ? '<div class="t-card">Pagando con tarjeta (+5 %): ' + m(tc.conTarjeta) + '</div>' : '');
+    } else if (k === 'cobro') {
       var tot = HCDOCS.totalCC({ items: lines });
       $('#ccTotals').innerHTML = '<div class="t-row t-total"><span>TOTAL</span><span id="ccTotal">' + m(tot) + '</span></div><div class="t-words" id="ccWords">' + esc(numeroALetras(tot)) + '</div>';
     }
@@ -786,16 +895,27 @@
       if (!d.tecNombre) bad('tecNombre', 'Falta el nombre del técnico.');
       if (!d.osSigCli) errs.push('Falta la firma del cliente.');
       if (!d.osSigTec) errs.push('Falta la firma del técnico.');
-    } else {
+    } else if (k === 'cobro') {
       if (!d.concepto) bad('concepto', 'Escriba el concepto del cobro.');
       if (!HCDOCS.totalCC({ items: d.items })) errs.push('Escriba el valor (al menos una línea con valor).');
       if (!d.ccSigEmi) errs.push('Falta la firma del emisor.');
+    } else if (k === 'cotizacion') {
+      if (!HCDOCS.totalsCOT({ items: d.items }).total) errs.push('Agregue al menos un ítem con valor.');
+      if (!d.respNombre) bad('respNombre', 'Falta el nombre del responsable.');
+      if (!d.cotSigResp) errs.push('Falta la firma del responsable.');
+    } else if (k === 'reporte') {
+      if (!d.eqTipo) bad('eqTipo', 'Indique el tipo de equipo.');
+      if (!d.diagnostico && !d.trabajos) errs.push('Escriba el diagnóstico o los trabajos realizados.');
+      if (!d.cliNombre) bad('cliNombre', 'Falta el nombre del cliente que firma.');
+      if (!d.tecNombre) bad('tecNombre', 'Falta el nombre del técnico.');
+      if (!d.rtSigCli) errs.push('Falta la firma del cliente.');
+      if (!d.rtSigTec) errs.push('Falta la firma del técnico.');
     }
     return errs;
   }
 
   async function generateDoc(k) {
-    var btn = $(k === 'orden' ? '#osGenerate' : '#ccGenerate');
+    var btn = $(GEN_BTN[k]);
     if (btn.disabled) return;
     S = await HC.getSettings();
     var d = collectDoc(k), errs = validateDoc(k, d), box = $('.js-errors', docForm(k));
@@ -829,7 +949,7 @@
           status: 'pendiente', attempts: 0, appVersion: APP_VERSION
         };
         doc = HCDOCS.buildOrden(rec, S, logoData);
-      } else {
+      } else if (k === 'cobro') {
         var items = d.items.filter(function (l) { return l.desc || l.vu; });
         var se = trimmedSignature('ccSigEmi'), sr = trimmedSignature('ccSigCli');
         rec = {
@@ -844,6 +964,34 @@
           status: 'pendiente', attempts: 0, appVersion: APP_VERSION
         };
         doc = HCDOCS.buildCuenta(Object.assign({}, rec, { ciudad: rec.ciudadExp }), S.persona);
+      } else if (k === 'cotizacion') {
+        var citems = d.items.filter(function (l) { return l.desc || l.vu; });
+        var tc = HCDOCS.totalsCOT({ items: citems, aplicaIva: d.aplicaIva, ivaPct: 19 });
+        var srsp = trimmedSignature('cotSigResp');
+        rec = {
+          id: id, kind: 'cotizacion', numero: parseInt(id.replace(/^COT-/, ''), 10), createdAt: now, fecha: d.fecha,
+          cliente: d.cliente, nit: d.nit, contacto: d.contacto, telefono: d.telefono, direccion: d.direccion, ciudad: d.ciudad, correoCliente: d.correoCliente,
+          validezDias: digits(d.validezDias) || 30, objeto: d.objeto, items: citems,
+          aplicaIva: d.aplicaIva, ivaPct: 19, subtotal: tc.subtotal, iva: tc.iva, total: tc.total,
+          formaPago: d.formaPago, formaPagoTexto: d.formaPagoTexto, tiempoEntrega: d.tiempoEntrega, garantiaTexto: d.garantiaTexto, observaciones: d.observaciones,
+          firmaResponsable: { nombre: d.respNombre, cargo: d.respCargo, firma: srsp && srsp.data, firmaW: srsp && srsp.w, firmaH: srsp && srsp.h, firmadoEn: now },
+          status: 'pendiente', attempts: 0, appVersion: APP_VERSION
+        };
+        doc = HCDOCS.buildCotizacion(rec, S, logoData);
+      } else {
+        var srt = trimmedSignature('rtSigTec'), src = trimmedSignature('rtSigCli');
+        rec = {
+          id: id, kind: 'reporte', numero: parseInt(id.replace(/^RT-/, ''), 10), createdAt: now, fecha: d.fecha,
+          cliente: d.cliente, sede: d.sede, telefono: d.telefono, direccion: d.direccion, ciudad: d.ciudad, correoCliente: d.correoCliente, osRef: d.osRef,
+          tipoServicio: d.tipoServicio, equipo: { tipo: d.eqTipo, marca: d.eqMarca, modelo: d.eqModelo, serie: d.eqSerie, ubicacion: d.eqUbicacion },
+          falla: d.falla, diagnostico: d.diagnostico, trabajos: d.trabajos, repuestos: d.repuestos, estadoFinal: d.estadoFinal, recomendaciones: d.recomendaciones,
+          mediciones: { voltaje: d.medVoltaje, amperaje: d.medAmperaje, presionAlta: d.medPresionAlta, presionBaja: d.medPresionBaja, temperaturas: d.medTemperaturas, refrigerante: d.medRefrigerante },
+          fotos: rtPhotos.slice(),
+          firmaCliente: { nombre: d.cliNombre, cedula: d.cliCedula, firma: src && src.data, firmaW: src && src.w, firmaH: src && src.h, firmadoEn: now },
+          firmaTecnico: { nombre: d.tecNombre, cedula: d.tecCedula, firma: srt && srt.data, firmaW: srt && srt.w, firmaH: srt && srt.h, firmadoEn: now },
+          status: 'pendiente', attempts: 0, appVersion: APP_VERSION
+        };
+        doc = HCDOCS.buildReporte(rec, S, logoData);
       }
       rec.pdf = doc.output('blob');
       rec.pdfPages = doc.getNumberOfPages();
@@ -852,6 +1000,7 @@
       await rememberClient(rec);
       await HC.kvDel('draft_' + k);
       lastActa = rec;
+      if (k === 'reporte') { rtPhotos = []; renderRtPhotos(); }
       await openDoc(k, true);
       showModal(rec);
       requestSync();
@@ -865,14 +1014,14 @@
   }
 
   function bindDocForms() {
-    ['orden', 'cobro'].forEach(function (k) {
+    ['orden', 'cobro', 'cotizacion', 'reporte'].forEach(function (k) {
       var f = docForm(k);
-      f.addEventListener('input', function (e) { if (e.target.dataset && e.target.dataset.l) updateTotals(k); saveDocDraftSoon(k); });
+      f.addEventListener('input', function () { updateTotals(k); saveDocDraftSoon(k); });
       f.addEventListener('change', function (e) {
         if (e.target.name === 'cliente') {
           var c = findClient(e.target.value);
-          if (c) [['nit', 'nit'], ['correoCliente', 'correo'], ['direccion', 'direccion'], ['ciudad', 'ciudad'], ['telefono', 'telefono']]
-            .forEach(function (m) { if (c[m[1]]) f.elements[m[0]].value = c[m[1]]; });
+          if (c) [['nit', 'nit'], ['correoCliente', 'correo'], ['direccion', 'direccion'], ['ciudad', 'ciudad'], ['telefono', 'telefono'], ['contacto', 'contacto'], ['sede', 'sede']]
+            .forEach(function (m) { if (c[m[1]] && f.elements[m[0]]) f.elements[m[0]].value = c[m[1]]; });
         }
         if (e.target.name === 'aplicaIva' || e.target.name === 'formaPago') updateTotals(k);
         e.target.classList && e.target.classList.remove('invalid');
@@ -881,12 +1030,17 @@
     });
     $('#osAddLine').addEventListener('click', function () { var n = addLine('orden'); if (n) { $('input', n).focus(); saveDocDraftSoon('orden'); } });
     $('#ccAddLine').addEventListener('click', function () { var n = addLine('cobro'); if (n) { $('input', n).focus(); saveDocDraftSoon('cobro'); } });
+    $('#cotAddLine').addEventListener('click', function () { var n = addLine('cotizacion'); if (n) { $('input', n).focus(); saveDocDraftSoon('cotizacion'); } });
     $$('[data-newdoc]').forEach(function (b) { b.addEventListener('click', function () { openDoc(b.dataset.newdoc).then(function () { go(b.dataset.newdoc); }); }); });
     $$('[data-generate]').forEach(function (b) { b.addEventListener('click', function () { generateDoc(b.dataset.generate); }); });
     $$('[data-discard]').forEach(function (b) {
       b.addEventListener('click', function () {
         var k = b.dataset.discard;
-        if (confirm('¿Limpiar el formulario? Se pierde lo que lleva escrito.')) { HC.kvDel('draft_' + k); openDoc(k, true); }
+        if (confirm('¿Limpiar el formulario? Se pierde lo que lleva escrito.')) {
+          HC.kvDel('draft_' + k);
+          if (k === 'reporte') { rtPhotos = []; renderRtPhotos(); }
+          openDoc(k, true);
+        }
       });
     });
   }
@@ -894,7 +1048,7 @@
   /* ---------- arranque ---------- */
   async function init() {
     S = await HC.getSettings();
-    ['sigTec', 'sigCli', 'osSigCli', 'osSigTec', 'ccSigEmi', 'ccSigCli'].forEach(initPad);
+    ['sigTec', 'sigCli', 'osSigCli', 'osSigTec', 'ccSigEmi', 'ccSigCli', 'cotSigResp', 'rtSigCli', 'rtSigTec'].forEach(initPad);
     $$('[data-clear]').forEach(function (b) { b.addEventListener('click', function () { setPadData(b.dataset.clear, null); padChanged(b.dataset.clear); }); });
     bindDocForms();
     $$('[data-new]').forEach(function (b) { b.addEventListener('click', function () { openForm(b.dataset.new).then(function () { go('form'); }); }); });
@@ -903,6 +1057,8 @@
     $('#btnAddItem').addEventListener('click', function () { var n = addItem(); n.scrollIntoView({ behavior: 'smooth', block: 'start' }); saveDraftSoon(); });
     $('#inCamera').addEventListener('change', onFiles);
     $('#inGallery').addEventListener('change', onFiles);
+    $('#rtCamera').addEventListener('change', onRtFiles);
+    $('#rtGallery').addEventListener('change', onRtFiles);
     $('#actaForm').addEventListener('input', saveDraftSoon);
     $('#actaForm').addEventListener('change', function (e) {
       if (e.target.name === 'cliente') {
@@ -952,7 +1108,7 @@
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('SW', e); });
     if (currentView() === 'form') await openForm(kind);
-    if (currentView() === 'orden' || currentView() === 'cobro') await openDoc(currentView());
+    if (['orden', 'cobro', 'cotizacion', 'reporte'].indexOf(currentView()) >= 0) await openDoc(currentView());
     render();
     kickOutbox();
   }

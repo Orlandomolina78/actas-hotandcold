@@ -43,6 +43,15 @@
     nextEnt: 1,
     nextOS: 1042,          // Orden de servicio: sigue la numeración del talonario (no se reinicia por año)
     nextCC: 1,             // Cuenta de cobro: CC-AAAA-001, se reinicia cada año
+    nextCOT: 583,          // Cotización: continúa después de COT 582 (Permoda hidrolavadoras, último número hallado)
+    nextRT: 1,             // Reporte técnico: serie nueva RT-1, no se reinicia por año
+    cotValidezDias: 30,
+    cotFormaPago: '50 % para iniciar el trabajo y 50 % contra entrega.',
+    cotTiempoEntrega: '8 días hábiles.',
+    cotGarantia: '90 días calendario sobre el trabajo realizado y los repuestos instalados.',
+    cotObservaciones: 'La cotización incluye únicamente los ítems listados. Cualquier requerimiento adicional se cotiza aparte. De no ser autorizado el proceso, solo se genera cobro por el diagnóstico.',
+    cotRespNombre: '',
+    cotRespCargo: '',
     sedes: [
       { nombre: 'Principal', direccion: 'CR 17 No. 67-42', telefono: '' },
       { nombre: 'Suba', direccion: '', telefono: '' },
@@ -127,6 +136,14 @@
     if (s.whatsappDefault == null) s.whatsappDefault = '';
     if (!(parseInt(s.nextOS, 10) >= 1)) s.nextOS = DEFAULTS.nextOS;
     if (!(parseInt(s.nextCC, 10) >= 1)) s.nextCC = 1;
+    if (!(parseInt(s.nextCOT, 10) >= 1)) s.nextCOT = DEFAULTS.nextCOT;
+    if (!(parseInt(s.nextRT, 10) >= 1)) s.nextRT = DEFAULTS.nextRT;
+    if (!s.cotValidezDias) s.cotValidezDias = DEFAULTS.cotValidezDias;
+    ['cotFormaPago', 'cotTiempoEntrega', 'cotGarantia', 'cotObservaciones'].forEach(function (f) {
+      if (s[f] == null) s[f] = DEFAULTS[f];
+    });
+    if (s.cotRespNombre == null) s.cotRespNombre = '';
+    if (s.cotRespCargo == null) s.cotRespCargo = '';
     if (!Array.isArray(s.sedes) || !s.sedes.length) s.sedes = clone(DEFAULTS.sedes);
     (s.clientes || []).forEach(function (c) {
       if ((c.nombre || '').trim().toLowerCase() === 'permoda' && !c.correo) c.correo = DEFAULT_TO_EXTRA;
@@ -149,17 +166,23 @@
   function pad3(n) { return String(n).padStart(3, '0'); }
 
   var PREFIX = { retiro: 'REC-', entrega: 'ENT-', cobro: 'CC-' };
-  var NEXT_KEY = { retiro: 'nextRet', entrega: 'nextEnt', cobro: 'nextCC', orden: 'nextOS' };
-  function fmtId(kind, y, n) { return kind === 'orden' ? 'OS-' + n : PREFIX[kind] + y + '-' + pad3(n); }
+  var NEXT_KEY = { retiro: 'nextRet', entrega: 'nextEnt', cobro: 'nextCC', orden: 'nextOS', cotizacion: 'nextCOT', reporte: 'nextRT' };
+  var TALON = { orden: 1, cotizacion: 1, reporte: 1 };  // no se reinician cada año
+  function fmtId(kind, y, n) {
+    if (kind === 'orden') return 'OS-' + n;
+    if (kind === 'cotizacion') return 'COT-' + n;
+    if (kind === 'reporte') return 'RT-' + n;
+    return PREFIX[kind] + y + '-' + pad3(n);
+  }
 
   function previewConsecutive(s, kind) {
     var y = bogotaYear();
-    var n = (s.year !== y && kind !== 'orden') ? 1 : parseInt(s[NEXT_KEY[kind]], 10) || 1;
+    var n = (s.year !== y && !TALON[kind]) ? 1 : parseInt(s[NEXT_KEY[kind]], 10) || 1;
     return fmtId(kind, y, n);
   }
 
   /* Reserva el consecutivo de forma atómica (una sola transacción).
-   * REC/ENT/CC se reinician cada año; la orden de servicio (OS) sigue el talonario. */
+   * REC/ENT/CC se reinician cada año; OS, COT y RT siguen su propia numeración. */
   function takeConsecutive(kind) {
     return withStore('kv', 'readwrite', async function (st) {
       var s = mergeSettings(await reqP(st.get('settings')));
@@ -199,6 +222,12 @@
         a.falla ? 'Falla: ' + a.falla : '', 'Total: ' + money(a.total)].filter(Boolean).join('\n');
     }
     if (a.kind === 'cobro') return (a.concepto || '') + '\nValor: ' + money(a.total);
+    if (a.kind === 'cotizacion') return (a.objeto || a.observaciones || '') + '\nTotal: ' + money(a.total);
+    if (a.kind === 'reporte') {
+      var e = a.equipo || {};
+      return [[e.tipo, e.marca, e.modelo, e.serie ? ('Serie ' + e.serie) : ''].filter(Boolean).join(' · '),
+        a.diagnostico ? 'Diagnóstico: ' + a.diagnostico : '', a.estadoFinal ? 'Estado: ' + a.estadoFinal : ''].filter(Boolean).join('\n');
+    }
     var eq = (a.items || []).map(function (it, i) {
       return (i + 1) + '. ' + [it.tipo, it.marca, it.modelo, it.serie ? ('Serie ' + it.serie) : '', it.activo ? ('Activo ' + it.activo) : ''].filter(Boolean).join(' · ');
     }).join('\n');
@@ -206,9 +235,14 @@
   }
 
   function kindTitle(k) {
-    return { retiro: 'Acta de recepción', entrega: 'Acta de entrega', orden: 'Orden de servicio', cobro: 'Cuenta de cobro' }[k] || 'Acta';
+    return { retiro: 'Acta de recepción', entrega: 'Acta de entrega', orden: 'Orden de servicio', cobro: 'Cuenta de cobro', cotizacion: 'Cotización', reporte: 'Reporte técnico' }[k] || 'Acta';
   }
-  function docLabel(a) { return a.kind === 'orden' ? 'Orden de servicio No. ' + String(a.id).replace(/^OS-/, '') : kindTitle(a.kind) + ' ' + a.id; }
+  function docLabel(a) {
+    if (a.kind === 'orden') return 'Orden de servicio No. ' + String(a.id).replace(/^OS-/, '');
+    if (a.kind === 'cotizacion') return 'Cotización No. ' + String(a.id).replace(/^COT-/, '');
+    if (a.kind === 'reporte') return 'Reporte técnico No. ' + String(a.id).replace(/^RT-/, '');
+    return kindTitle(a.kind) + ' ' + a.id;
+  }
 
   function fmtBogota(iso) {
     try {
@@ -242,6 +276,20 @@
         'Cliente: ' + (a.cliente || ''), 'Concepto: ' + (a.concepto || ''), 'Valor: ' + money(a.total), 'Fecha: ' + fmtBogota(a.createdAt), '',
         (P.nombre || 'Orlando Javier Molina Escobar') + ' · Tel. ' + (P.telefono || '311 866 1394') + (P.email ? ' · ' + P.email : '')
       ].join('\n');
+    }
+    if (a.kind === 'cotizacion') {
+      return ['Cordial saludo,', '', 'Adjuntamos la cotización No. ' + String(a.id).replace(/^COT-/, '') + '.', '',
+        'Cliente: ' + (a.cliente || ''), a.objeto ? 'Objeto: ' + a.objeto : '', 'Total: ' + money(a.total),
+        a.validezDias ? ('Validez: ' + a.validezDias + ' días') : '', 'Fecha: ' + fmtBogota(a.createdAt), '', firma
+      ].filter(Boolean).join('\n');
+    }
+    if (a.kind === 'reporte') {
+      var er = a.equipo || {};
+      return ['Cordial saludo,', '', 'Adjuntamos el reporte técnico No. ' + String(a.id).replace(/^RT-/, '') + ' firmado en sitio.', '',
+        'Cliente: ' + (a.cliente || ''), 'Equipo: ' + [er.tipo, er.marca, er.modelo].filter(Boolean).join(' · '),
+        a.estadoFinal ? 'Estado final: ' + a.estadoFinal : '', a.osRef ? ('Orden de servicio: ' + a.osRef) : '',
+        'Técnico: ' + ((a.firmaTecnico && a.firmaTecnico.nombre) || ''), 'Fecha: ' + fmtBogota(a.createdAt), '', firma
+      ].filter(Boolean).join('\n');
     }
     var rec = (a.firmaCliente && a.firmaCliente.nombre) || '';
     var tec = (a.firmaTecnico && a.firmaTecnico.nombre) || '';

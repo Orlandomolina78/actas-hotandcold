@@ -1,4 +1,4 @@
-/* Hot and Cold · Orden de servicio (empresa, 1 hoja carta) y Cuenta de cobro (persona natural, 1 hoja carta).
+/* Hot and Cold · Orden de servicio, Cotización y Reporte técnico (empresa) y Cuenta de cobro (persona natural).
  * jsPDF. Requiere jspdf.umd.min.js y numero-letras.js. Expone self.HCDOCS.
  * Nunca agrega páginas: si el contenido no cabe, reduce la escala y recorta textos largos con "…". */
 (function (g) {
@@ -426,9 +426,370 @@
     return doc;
   }
 
+
+  /* =============================== ENCABEZADO EMPRESA (COT y RT) =============================== */
+  var TIPOS_RT = ['Preventivo', 'Correctivo', 'Diagnóstico', 'Instalación'];
+  var UNIDADES_COT = ['und', 'hrs', 'kit', 'm', 'kg', 'lt', 'servicio'];
+
+  function cotNumber(c) { return c.numero ? String(c.numero) : String(c.id || '').replace(/^COT-/, ''); }
+  function rtNumber(r) { return r.numero ? String(r.numero) : String(r.id || '').replace(/^RT-/, ''); }
+
+  function totalsCOT(c) {
+    var items = (c.items || []).filter(function (it) { return str(it.desc) || Number(it.vu); });
+    var sub = items.reduce(function (s, it) { return s + (Number(it.cant) || 1) * Math.round(Number(it.vu) || 0); }, 0);
+    var pct = Number(c.ivaPct) || 19;
+    var iva = c.aplicaIva ? Math.round(sub * pct / 100) : 0;
+    return { subtotal: sub, iva: iva, ivaPct: pct, total: sub + iva, conTarjeta: Math.round((sub + iva) * 1.05) };
+  }
+
+  function drawCompanyHead(doc, k, S, logo, title, number, createdAt) {
+    var f = k.f, E = S.empresa || {}, M = 10, CW = PW - 2 * M, y;
+    var LG = 25 * Math.max(f, 0.85);
+    if (logo) doc.addImage(logo, 'JPEG', M - 0.5, 6.5, LG, LG);
+    var bw = 58, bx = PW - M - bw, tx = M + LG + 2.5, tw = bx - tx - 3;
+    var ty = 10.5;
+    k.fit(E.nombre || 'HOT ANDA COLD SYSTEM SAS', tx, ty, tw, { size: 14.5, bold: true, color: NAVY }); ty += k.lh(14.5) - 0.4;
+    k.fit('NIT ' + (E.nit || '901.694.443-5') + '   ·   Marca comercial: ' + (E.marca || 'Hot and Cold'), tx, ty, tw, { size: 9, bold: true, color: TEAL }); ty += k.lh(9) + 0.3;
+    var sv = k.wrap(SERVICIOS_TXT, tw, 7.4, false, 3); k.color(GRAY); doc.text(sv, tx, ty); ty += sv.length * k.lh(7.4) + 0.3;
+    var sedes = (S.sedes && S.sedes.length ? S.sedes : [{ nombre: 'Principal', direccion: E.direccion }]).map(function (s) {
+      return 'Sede ' + str(s.nombre) + (str(s.direccion) ? ': ' + str(s.direccion) : '') + (str(s.telefono) ? ' (Tel. ' + str(s.telefono) + ')' : '');
+    }).join('  ·  ');
+    var sl = k.wrap(sedes, tw, 7.6, true, 2); k.color(BLACK); doc.text(sl, tx, ty); ty += sl.length * k.lh(7.6) + 0.3;
+    k.fit((E.ciudad || 'Bogotá D.C.') + '   ·   Tel. ' + [E.tel1, E.tel2].filter(Boolean).join(' / ') + '   ·   ' + (E.email || 'hycsystem176746@gmail.com'), tx, ty, tw, { size: 7.8, color: GRAY });
+    var hb = Math.max(ty + 2, 6.5 + LG + 0.5);
+    k.rect(bx, 6, bw, hb - 6, NAVY, false);
+    var titles = k.wrap(title, bw - 6, 10.5, true, 2);
+    k.font(10.5, true); k.color(WHITE);
+    titles.forEach(function (ln, i) { doc.text(ln, bx + bw / 2, 11 + i * k.lh(10.5), { align: 'center' }); });
+    var boxTop = 6 + titles.length * k.lh(10.5) + 4;
+    k.rect(bx + 4, boxTop, bw - 8, 10.8 * f + 1.5, WHITE, false);
+    k.text('No.', bx + 7, boxTop + 7.4 * f + 0.6, { size: 9, bold: true, color: GRAY });
+    k.text(String(number), bx + bw / 2 + 4, boxTop + 8.4 * f + 0.8, { size: 21, bold: true, color: RED, align: 'center' });
+    k.text('Fecha: ' + fmtDate(createdAt), bx + bw / 2, hb - 2.2, { size: 8.4, color: WHITE, align: 'center' });
+    y = hb + 1.6;
+    var mh = 6 * f + 0.6;
+    k.rect(M, y, CW, mh, TEAL, false);
+    k.fit('SERVICIO TÉCNICO:   ' + MARCAS_OS.join('   ·   ') + '   ·   Y OTRAS MARCAS', PW / 2, y + mh / 2 + 1.25 * f, CW - 6, { size: 9.4, bold: true, color: WHITE, align: 'center' });
+    y += mh + 1.6;
+    return y;
+  }
+
+  function companyFooter(doc, k, S, left, right) {
+    var E = S.empresa || {};
+    doc.setDrawColor(LINE[0], LINE[1], LINE[2]); doc.setLineWidth(0.2); doc.line(10, PH - 8.2, PW - 10, PH - 8.2);
+    k.text((E.nombre || '') + ' · NIT ' + (E.nit || '') + ' · ' + (E.marca || 'Hot and Cold') + ' · Tel. ' + (E.tel1 || ''), 10, PH - 4.8, { size: 7, color: GRAY });
+    k.text(right, PW - 10, PH - 4.8, { size: 7, color: GRAY, align: 'right' });
+  }
+
+  /* =============================== COTIZACIÓN =============================== */
+  function renderCotizacion(doc, k, c, S, logo, lim) {
+    var f = k.f, M = 10, CW = PW - 2 * M, y;
+    var T = totalsCOT(c);
+    y = drawCompanyHead(doc, k, S, logo, 'COTIZACIÓN', cotNumber(c), c.createdAt || c.fecha);
+
+    function bar(t, right) {
+      var h = 5.4 * f + 0.4;
+      k.rect(M, y, CW, h, NAVY, false);
+      k.text(t, M + 2.2, y + h / 2 + 1.15 * f, { size: 8.8, bold: true, color: WHITE });
+      if (right) k.text(right, PW - M - 2.2, y + h / 2 + 1.15 * f, { size: 8, color: WHITE, align: 'right' });
+      y += h;
+    }
+    function row(cells, maxLines) {
+      var LS = 6.6, VS = 9.6, h = 0;
+      var prep = cells.map(function (cel) {
+        var vl = str(cel[1]) ? k.wrap(cel[1], cel[2] - 3.2, VS, !!cel[3], maxLines || 2) : [''];
+        h = Math.max(h, k.lh(LS) + 0.9 + vl.length * k.lh(VS) + 1.3);
+        return vl;
+      });
+      h = Math.max(h, 8.6 * f);
+      var x = M;
+      cells.forEach(function (cel, i) {
+        k.rect(x, y, cel[2], h, WHITE);
+        k.text(cel[0], x + 1.6, y + k.lh(LS) + 0.2, { size: LS, color: GRAY });
+        k.font(VS, !!cel[3]); k.color(BLACK);
+        doc.text(prep[i], x + 1.6, y + k.lh(LS) + 0.9 + k.lh(VS) * 0.85);
+        x += cel[2];
+      });
+      y += h;
+    }
+
+    bar('DATOS DEL CLIENTE', c.fecha ? ('Validez: ' + (c.validezDias || 30) + ' días') : '');
+    row([
+      ['Razón social / cliente', str(c.cliente).toUpperCase() || '—', CW * 0.5, true],
+      ['NIT / C.C.', c.nit || '—', CW * 0.25],
+      ['Contacto', c.contacto || '—', CW * 0.25]
+    ]);
+    row([
+      ['Dirección', [c.direccion, c.ciudad].filter(Boolean).join(', ') || '—', CW * 0.5],
+      ['Teléfono', c.telefono || '—', CW * 0.25],
+      ['Correo', c.correoCliente || '—', CW * 0.25]
+    ]);
+    row([
+      ['Fecha de la oferta', c.fecha ? ymdLong(c.fecha) : fmtLong(c.createdAt), CW * 0.5],
+      ['Validez de la oferta', (c.validezDias || 30) + ' días', CW * 0.5]
+    ], 1);
+
+    if (str(c.objeto)) {
+      bar('OBJETO / ALCANCE');
+      var ol = k.wrap(c.objeto, CW - 4, 9.5, false, lim.objeto);
+      var oh = ol.length * k.lh(9.5) + 3 * f;
+      k.rect(M, y, CW, oh, WHITE);
+      k.font(9.5); k.color(BLACK); doc.text(ol, M + 2, y + k.lh(9.5) + 0.6);
+      y += oh;
+    }
+
+    bar('DETALLE DE LA OFERTA');
+    var cols = [
+      ['Ítem', 12],
+      ['Descripción', CW - 12 - 16 - 18 - 32 - 34],
+      ['Cant.', 16],
+      ['Und.', 18],
+      ['Vr. unitario', 32],
+      ['Vr. total', 34]
+    ];
+    var x = M, hh = 6.4 * f + 0.4;
+    cols.forEach(function (cc) {
+      k.rect(x, y, cc[1], hh, TEAL, WHITE);
+      k.text(cc[0], x + cc[1] / 2, y + hh / 2 + 1.3 * f, { size: 8.4, bold: true, color: WHITE, align: 'center' });
+      x += cc[1];
+    });
+    y += hh;
+    var items = (c.items || []).filter(function (it) { return str(it.desc) || Number(it.vu); });
+    var minRows = Math.max(lim.minRows, items.length);
+    for (var i = 0; i < minRows; i++) {
+      var it = items[i];
+      var dl = it ? k.wrap(it.desc, cols[1][1] - 3, 9, false, 2) : [''];
+      var h = Math.max(5.8 * f, dl.length * k.lh(9) + 2.2 * f);
+      var cant = it ? (Number(it.cant) || 1) : '';
+      var vu = it && Number(it.vu) ? Number(it.vu) : 0;
+      var vals = it ? [String(i + 1), dl, String(cant), str(it.unidad) || 'und', money(vu), money(cant * vu)] : ['', [''], '', '', '', ''];
+      x = M;
+      cols.forEach(function (cc, ci) {
+        k.rect(x, y, cc[1], h, WHITE);
+        k.font(9); k.color(BLACK);
+        if (ci === 1) doc.text(vals[1], x + 1.5, y + k.lh(9) * 0.85 + 1.2 * f);
+        else doc.text(String(vals[ci]), ci === 0 || ci === 2 || ci === 3 ? x + cc[1] / 2 : x + cc[1] - 1.5, y + k.lh(9) * 0.85 + 1.2 * f, { align: (ci === 0 || ci === 2 || ci === 3) ? 'center' : 'right' });
+        x += cc[1];
+      });
+      y += h;
+    }
+
+    var totW = 80, totX = PW - M - totW;
+    [['Subtotal', money(T.subtotal), false],
+     [c.aplicaIva ? ('IVA (' + T.ivaPct + ' %)') : 'IVA', c.aplicaIva ? money(T.iva) : 'No aplica', false],
+     ['TOTAL', money(T.total), true]].forEach(function (r) {
+      var h = (r[2] ? 8 : 6.2) * f + 0.3;
+      k.rect(totX, y, totW, h, r[2] ? NAVY : WHITE, r[2] ? false : undefined);
+      k.text(r[0], totX + 2, y + h / 2 + 1.3 * f, { size: r[2] ? 11 : 9, bold: true, color: r[2] ? WHITE : NAVY });
+      k.text(r[1], totX + totW - 2, y + h / 2 + 1.4 * f, { size: r[2] ? 13 : 10, bold: true, color: r[2] ? WHITE : BLACK, align: 'right' });
+      y += h;
+    });
+    var words = k.wrap((g.numeroALetras ? g.numeroALetras(T.total) : ''), totX - M - 4, 9, true, 3);
+    k.font(9, true); k.color(NAVY);
+    doc.text(words, M, y - (3 * (6.2 * f)) + k.lh(9) + 2);
+    y += 3 * f;
+
+    bar('CONDICIONES COMERCIALES');
+    [['Forma de pago', c.formaPagoTexto], ['Tiempo de entrega', c.tiempoEntrega], ['Garantía', c.garantiaTexto]].forEach(function (r) {
+      if (!str(r[1])) return;
+      var ls = k.wrap(r[1], CW - 40, 9, false, 3);
+      var h = Math.max(6.4 * f, ls.length * k.lh(9) + 2.4 * f);
+      k.rect(M, y, 36, h, SOFT); k.rect(M + 36, y, CW - 36, h, WHITE);
+      k.text(r[0], M + 2, y + 4.2 * f, { size: 8.2, bold: true, color: NAVY });
+      k.font(9); k.color(BLACK); doc.text(ls, M + 38, y + k.lh(9) + 1);
+      y += h;
+    });
+    if (str(c.observaciones)) {
+      var obsL = k.wrap(c.observaciones, CW - 4, 8.6, false, lim.obs);
+      var obh = obsL.length * k.lh(8.6) + 7 * f;
+      k.rect(M, y, CW, obh, WHITE);
+      k.text('OBSERVACIONES', M + 2, y + 4 * f, { size: 8.2, bold: true, color: NAVY });
+      k.font(8.6); k.color(BLACK); doc.text(obsL, M + 2, y + 4 * f + k.lh(8.6) + 1);
+      y += obh + 1.2;
+    }
+
+    var tarjeta = (c.formaPago || []).indexOf('Tarjeta (Bold)') >= 0;
+    var pl = PAGOS_OS.map(function (p) { return { label: p, on: (c.formaPago || []).indexOf(p) >= 0 }; });
+    var note = CARD_NOTE + (tarjeta && T.total ? '  Total con tarjeta: ' + money(T.conTarjeta) + '.' : '');
+    var nl = k.wrap(note, CW - 4, 7.4, tarjeta, 2);
+    var ph = k.opts(M + 2, 0, CW - 4, pl, 8.6, false) + nl.length * k.lh(7.4) + k.lh(7) + 4;
+    k.rect(M, y, CW, ph, WHITE);
+    k.text('FORMAS DE PAGO', M + 2, y + k.lh(7) + 0.4, { size: 8, bold: true, color: TEAL });
+    k.opts(M + 2, y + k.lh(7) + 1 + k.lh(8.6), CW - 4, pl, 8.6, true);
+    k.font(7.4, tarjeta); k.color(tarjeta ? RED : GRAY);
+    doc.text(nl, M + 2, y + ph - nl.length * k.lh(7.4) - 1);
+    y += ph + 2 * f;
+
+    var fr = c.firmaResponsable || {};
+    var sw = Math.min(90, CW * 0.45), sh = 28 * f;
+    signature(doc, k, M, y, sw, sh, fr, 'FIRMA DEL RESPONSABLE', [str(fr.nombre).toUpperCase() || '______________________________', str(fr.cargo) || 'Cargo: ____________________']);
+    y += sh;
+    return y;
+  }
+
+  function buildCotizacion(c, S, logo, opts) {
+    opts = opts || {};
+    var E = S.empresa || {}, doc, y, f, i;
+    for (i = 0; i < SCALES.length; i++) {
+      f = SCALES[i];
+      doc = newDoc('Cotización No. ' + cotNumber(c), E.nombre || 'HOT ANDA COLD SYSTEM SAS');
+      y = renderCotizacion(doc, kit(doc, f), c, S, logo, { objeto: i < 8 ? 5 : 3, obs: i < 8 ? 5 : 3, minRows: i < 7 ? 3 : 2 });
+      if (y <= PH - 10) break;
+    }
+    companyFooter(doc, kit(doc, 1), S, '', 'Cotización No. ' + cotNumber(c));
+    if (opts.watermark) kit(doc, 1).watermark(opts.watermark);
+    doc.__scale = f;
+    return doc;
+  }
+
+  /* =============================== REPORTE TÉCNICO =============================== */
+  function renderReporte(doc, k, r, S, logo, lim) {
+    var f = k.f, M = 10, CW = PW - 2 * M, y, E = S.empresa || {};
+    y = drawCompanyHead(doc, k, S, logo, 'REPORTE TÉCNICO', rtNumber(r), r.createdAt || r.fecha);
+
+    function bar(t, right) {
+      var h = 5.4 * f + 0.4;
+      k.rect(M, y, CW, h, NAVY, false);
+      k.text(t, M + 2.2, y + h / 2 + 1.15 * f, { size: 8.8, bold: true, color: WHITE });
+      if (right) k.text(right, PW - M - 2.2, y + h / 2 + 1.15 * f, { size: 8, color: WHITE, align: 'right' });
+      y += h;
+    }
+    function row(cells, maxLines) {
+      var LS = 6.6, VS = 9.4, h = 0;
+      var prep = cells.map(function (cel) {
+        var vl = str(cel[1]) ? k.wrap(cel[1], cel[2] - 3.2, VS, !!cel[3], maxLines || 2) : [''];
+        h = Math.max(h, k.lh(LS) + 0.9 + vl.length * k.lh(VS) + 1.3);
+        return vl;
+      });
+      h = Math.max(h, 8.4 * f);
+      var x = M;
+      cells.forEach(function (cel, i) {
+        k.rect(x, y, cel[2], h, WHITE);
+        k.text(cel[0], x + 1.6, y + k.lh(LS) + 0.2, { size: LS, color: GRAY });
+        k.font(VS, !!cel[3]); k.color(BLACK);
+        doc.text(prep[i], x + 1.6, y + k.lh(LS) + 0.9 + k.lh(VS) * 0.85);
+        x += cel[2];
+      });
+      y += h;
+    }
+    function para(title, text, max) {
+      if (!str(text)) return;
+      var ls = k.wrap(text, CW - 4, 9.2, false, max);
+      var h = ls.length * k.lh(9.2) + 7.2 * f;
+      k.rect(M, y, CW, h, WHITE);
+      k.text(title, M + 2, y + 4 * f, { size: 8.2, bold: true, color: NAVY });
+      k.font(9.2); k.color(BLACK); doc.text(ls, M + 2, y + 4 * f + k.lh(9.2) + 0.8);
+      y += h;
+    }
+
+    bar('DATOS DEL SERVICIO', r.osRef ? ('OS No. ' + r.osRef) : '');
+    row([
+      ['Cliente', str(r.cliente).toUpperCase() || '—', CW * 0.5, true],
+      ['Sede / sitio', r.sede || '—', CW * 0.25],
+      ['Fecha', r.fecha ? ymdLong(r.fecha) : fmtLong(r.createdAt), CW * 0.25]
+    ]);
+    row([
+      ['Dirección', [r.direccion, r.ciudad].filter(Boolean).join(', ') || '—', CW * 0.5],
+      ['Teléfono', r.telefono || '—', CW * 0.25],
+      ['Técnico', (r.firmaTecnico && r.firmaTecnico.nombre) || r.tecNombre || '—', CW * 0.25]
+    ]);
+
+    var eq = r.equipo || {};
+    bar('EQUIPO');
+    row([
+      ['Tipo', eq.tipo || '—', CW * 0.28, true],
+      ['Marca', eq.marca || '—', CW * 0.24],
+      ['Modelo', eq.modelo || '—', CW * 0.24],
+      ['Serie', eq.serie || '—', CW * 0.24]
+    ], 1);
+    row([
+      ['Ubicación del equipo', eq.ubicacion || '—', CW * 0.5],
+      ['Tipo de servicio', r.tipoServicio || '—', CW * 0.5, true]
+    ], 1);
+
+    para('MOTIVO / FALLA REPORTADA', r.falla, lim.falla);
+    para('DIAGNÓSTICO', r.diagnostico, lim.diag);
+    para('TRABAJOS REALIZADOS', r.trabajos, lim.trab);
+    para('REPUESTOS / MATERIALES USADOS', r.repuestos, lim.rep);
+
+    var med = r.mediciones || {};
+    var medPairs = [
+      ['Voltaje', med.voltaje], ['Amperaje', med.amperaje],
+      ['Presión alta', med.presionAlta], ['Presión baja', med.presionBaja],
+      ['Temperaturas', med.temperaturas], ['Refrigerante', med.refrigerante]
+    ].filter(function (p) { return str(p[1]); });
+    if (medPairs.length) {
+      bar('MEDICIONES');
+      for (var mi = 0; mi < medPairs.length; mi += 2) {
+        var a = medPairs[mi], b = medPairs[mi + 1];
+        row(b
+          ? [[a[0], a[1], CW * 0.5], [b[0], b[1], CW * 0.5]]
+          : [[a[0], a[1], CW]], 1);
+      }
+    }
+    para('ESTADO FINAL DEL EQUIPO', r.estadoFinal, 3);
+    para('RECOMENDACIONES', r.recomendaciones, lim.rec);
+
+    var acc = k.wrap('Con su firma, el cliente declara que fue informado del diagnóstico, los trabajos realizados y el estado final del equipo. Este documento no es factura de venta. Datos personales tratados según la Ley 1581 de 2012.', CW, 6.8, false, 2);
+    k.font(6.8, false, true); k.color(GRAY); doc.text(acc, M, y + k.lh(6.8) * 0.8); y += acc.length * k.lh(6.8) + 0.8;
+    var sw = (CW - 4) / 2, sh = 27 * f;
+    var fc = r.firmaCliente || {}, ft = r.firmaTecnico || {};
+    signature(doc, k, M, y, sw, sh, fc, 'CLIENTE / QUIEN RECIBE', ['Nombre: ' + (str(fc.nombre) || '______________________________'), 'C.C.: ' + (str(fc.cedula) || '____________________')]);
+    signature(doc, k, M + sw + 4, y, sw, sh, ft, 'TÉCNICO ' + String(E.marca || 'Hot and Cold').toUpperCase(), ['Nombre: ' + (str(ft.nombre) || '______________________________'), 'C.C.: ' + (str(ft.cedula) || '____________________')]);
+    y += sh;
+    return y;
+  }
+
+  function addPhotoPages(doc, r, S) {
+    var fotos = (r.fotos || []).filter(function (p) { return p && p.data; });
+    if (!fotos.length) return;
+    var M = 12, CW = PW - 2 * M, per = 2, i, page, k, E = S.empresa || {};
+    for (i = 0; i < fotos.length; i += per) {
+      doc.addPage();
+      k = kit(doc, 1);
+      k.text('REPORTE TÉCNICO No. ' + rtNumber(r) + '  ·  Registro fotográfico', M, 14, { size: 12, bold: true, color: NAVY });
+      k.text((r.cliente || '') + (r.equipo && r.equipo.tipo ? '  ·  ' + r.equipo.tipo : ''), M, 20, { size: 9, color: GRAY });
+      var slotH = (PH - 36) / per, j;
+      for (j = 0; j < per && i + j < fotos.length; j++) {
+        var p = fotos[i + j], top = 26 + j * slotH;
+        k.rect(M, top, CW, slotH - 6, WHITE);
+        var label = [p.tag, p.caption].filter(Boolean).join(' · ') || ('Foto ' + (i + j + 1));
+        k.text(label, M + 3, top + 5, { size: 9, bold: true, color: NAVY });
+        try {
+          var iw = p.w || 4, ih = p.h || 3, maxW = CW - 8, maxH = slotH - 16, sc = Math.min(maxW / iw, maxH / ih);
+          var dw = iw * sc, dh = ih * sc;
+          var fmt = (p.data.indexOf('image/png') >= 0) ? 'PNG' : 'JPEG';
+          doc.addImage(p.data, fmt, M + (CW - dw) / 2, top + 8, dw, dh);
+        } catch (e) {}
+      }
+      companyFooter(doc, k, S, '', 'Reporte técnico No. ' + rtNumber(r) + ' · fotos');
+    }
+  }
+
+  function buildReporte(r, S, logo, opts) {
+    opts = opts || {};
+    var E = S.empresa || {}, doc, y, f, i;
+    for (i = 0; i < SCALES.length; i++) {
+      f = SCALES[i];
+      doc = newDoc('Reporte técnico No. ' + rtNumber(r), E.nombre || 'HOT ANDA COLD SYSTEM SAS');
+      y = renderReporte(doc, kit(doc, f), r, S, logo, { falla: i < 8 ? 4 : 3, diag: i < 8 ? 5 : 3, trab: i < 8 ? 6 : 4, rep: i < 8 ? 4 : 3, rec: i < 8 ? 4 : 3 });
+      if (y <= PH - 10) break;
+    }
+    companyFooter(doc, kit(doc, 1), S, '', 'Reporte técnico No. ' + rtNumber(r));
+    addPhotoPages(doc, r, S);
+    if (opts.watermark) {
+      var p, n = doc.getNumberOfPages();
+      for (p = 1; p <= n; p++) { doc.setPage(p); kit(doc, 1).watermark(opts.watermark); }
+    }
+    doc.__scale = f;
+    return doc;
+  }
+
+
   g.HCDOCS = {
-    buildOrden: buildOrden, buildCuenta: buildCuenta, totalsOS: totalsOS, totalCC: totalCC,
-    TIPOS_OS: TIPOS_OS, PAGOS_OS: PAGOS_OS, MARCAS_OS: MARCAS_OS, CARD_NOTE: CARD_NOTE,
-    money: money, fmtLocal: fmtLocal, osNumber: osNumber
+    buildOrden: buildOrden, buildCuenta: buildCuenta, buildCotizacion: buildCotizacion, buildReporte: buildReporte,
+    totalsOS: totalsOS, totalCC: totalCC, totalsCOT: totalsCOT,
+    TIPOS_OS: TIPOS_OS, TIPOS_RT: TIPOS_RT, PAGOS_OS: PAGOS_OS, MARCAS_OS: MARCAS_OS, UNIDADES_COT: UNIDADES_COT, CARD_NOTE: CARD_NOTE,
+    money: money, fmtLocal: fmtLocal, osNumber: osNumber, cotNumber: cotNumber, rtNumber: rtNumber
   };
 })(typeof self !== 'undefined' ? self : this);
