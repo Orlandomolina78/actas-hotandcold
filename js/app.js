@@ -1,7 +1,7 @@
 /* Hot and Cold · Actas — lógica de la interfaz */
 (function () {
   'use strict';
-  var APP_VERSION = '1.4.0';
+  var APP_VERSION = '1.4.1';
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
@@ -1045,6 +1045,62 @@
     });
   }
 
+
+  /* ---------- Acta de ENTREGA precargada: Amarilo S.A.S. (OT 1043, 1044 y 1045 · SOL148963) ---------- */
+  function amariloEntregaData() {
+    var cli = findClient('Amarilo S.A.S.') || {};
+    var d = blankData('entrega');
+    d.cliente = cli.nombre || 'Amarilo S.A.S.';
+    d.nit = cli.nit || '800.185.295-1';
+    d.correoCliente = cli.correo || 'jeison.orduz@amarilo.com';
+    d.oc = 'SOL148963';
+    d.albaran = '';
+    d.direccion = cli.direccion || 'Calle 90 # 11A-27';
+    d.sede = cli.sede || 'Equipos de apoyo – Bienestar / Cocina';
+    d.ciudad = cli.ciudad || 'Bogotá D.C.';
+    d.contacto = cli.contacto || 'Jeison Enrique Orduz Avilez';
+    d.telefono = cli.telefono || '601 580 3330';
+    d.cargoContacto = cli.cargo || '';
+    d.tipoServicio = ['Reparación', 'Mantenimiento preventivo'];
+    d.tipoOtro = '';
+    d.items = [
+      { tipo: 'Horno Microondas', marca: 'Whirlpool', modelo: 'WM1807B', serie: 'DI0076513', activo: '49057', cantidad: 1,
+        caracteristicas: '120 V~ / 60 Hz · Entrada 1.050 W · Salida 700 W',
+        trabajo: 'Cambio de protectores térmicos, mantenimiento preventivo y pruebas de funcionamiento y seguridad (OT 1043 · SOL148963).',
+        repuestos: 'Protectores térmicos', observaciones: 'OT 1043' },
+      { tipo: 'Cafetera tipo urna (45 tazas)', marca: 'Hamilton Beach', modelo: '40515RZ', serie: 'F5042JH', activo: '', cantidad: 1,
+        caracteristicas: 'Capacidad 45 tazas · 120 V~ / 60 Hz · 1.090 W',
+        trabajo: 'Cambio de cable de alimentación (cable de poder), revisión de conexiones, aislamiento y pruebas de funcionamiento (OT 1044 · SOL148963).',
+        repuestos: 'Cable de alimentación (cable de poder)', observaciones: 'OT 1044' },
+      { tipo: 'Cafetera tipo urna (45 tazas)', marca: 'Hamilton Beach', modelo: '40515RZ', serie: 'F1952JH', activo: '', cantidad: 1,
+        caracteristicas: 'Capacidad 45 tazas · 120 V~ / 60 Hz · 1.090 W',
+        trabajo: 'Cambio de cable de alimentación (cable de poder), revisión de conexiones, aislamiento y pruebas de funcionamiento (OT 1045 · SOL148963).',
+        repuestos: 'Cable de alimentación (cable de poder)', observaciones: 'OT 1045' }
+    ];
+    d.fotos = [];
+    d.cliNombre = ''; d.cliCedula = ''; d.cliCargo = '';
+    d.sigTec = null; d.sigCli = null;
+    return d;
+  }
+  function draftEntregaConContenido(d) {
+    if (!d) return false;
+    if (d.sigTec || d.sigCli || (d.fotos && d.fotos.length) || d.oc || d.albaran) return true;
+    return (d.items || []).some(function (it) { return it && (it.tipo || it.marca || it.modelo || it.serie || it.activo || it.trabajo); });
+  }
+  async function openAmariloEntrega() {
+    kind = 'entrega';
+    S = await HC.getSettings();
+    var draft = await HC.kvGet('draft_entrega');
+    if (draftEntregaConContenido(draft) && !confirm('Hay un borrador de Acta de ENTREGA sin terminar en este equipo. ¿Reemplazarlo con la entrega de Amarilo (3 equipos)?')) return;
+    applyKindUI();
+    fillForm(amariloEntregaData());
+    $('#formErrors').hidden = true;
+    $('#tbTitle').textContent = kindTitle(kind);
+    await HC.kvSet('draft_entrega', collectForm()).catch(function () {});
+    go('form');
+    window.scrollTo(0, 0);
+  }
+
   /* ---------- arranque ---------- */
   async function init() {
     S = await HC.getSettings();
@@ -1052,6 +1108,7 @@
     $$('[data-clear]').forEach(function (b) { b.addEventListener('click', function () { setPadData(b.dataset.clear, null); padChanged(b.dataset.clear); }); });
     bindDocForms();
     $$('[data-new]').forEach(function (b) { b.addEventListener('click', function () { openForm(b.dataset.new).then(function () { go('form'); }); }); });
+    var bAm = $('#btnPresetAmariloEntrega'); if (bAm) bAm.addEventListener('click', function () { openAmariloEntrega(); });
     $$('[data-go]').forEach(function (b) { b.addEventListener('click', function () { go(b.dataset.go); }); });
     $('#btnBack').addEventListener('click', function () { if (history.length > 1) history.back(); else go('home'); });
     $('#btnAddItem').addEventListener('click', function () { var n = addItem(); n.scrollIntoView({ behavior: 'smooth', block: 'start' }); saveDraftSoon(); });

@@ -36,7 +36,9 @@
     correoClienteDefault: DEFAULT_TO_EXTRA,
     whatsappDefault: '',
     clientes: [
-      { nombre: 'Permoda', nit: '', correo: DEFAULT_TO_EXTRA, direccion: '', sede: '', ciudad: 'Bogotá', contacto: '', telefono: '', cargo: '' }
+      { nombre: 'Permoda', nit: '', correo: DEFAULT_TO_EXTRA, direccion: '', sede: '', ciudad: 'Bogotá', contacto: '', telefono: '', cargo: '' },
+      /* Amarilo S.A.S.: datos tomados de las OT 1042–1045. Contacto: Jeison Enrique Orduz Avilez. */
+      { nombre: 'Amarilo S.A.S.', nit: '800.185.295-1', correo: 'jeison.orduz@amarilo.com', direccion: 'Calle 90 # 11A-27', sede: '', ciudad: 'Bogotá D.C.', contacto: 'Jeison Enrique Orduz Avilez', telefono: '601 580 3330', cargo: '' }
     ],
     year: 2026,
     nextRet: 1,
@@ -145,6 +147,12 @@
     if (s.cotRespNombre == null) s.cotRespNombre = '';
     if (s.cotRespCargo == null) s.cotRespCargo = '';
     if (!Array.isArray(s.sedes) || !s.sedes.length) s.sedes = clone(DEFAULTS.sedes);
+    /* Ajustes guardados antes de agregar Amarilo: se agrega Amarilo S.A.S. si falta, sin tocar Permoda ni los demás clientes guardados. */
+    if (!Array.isArray(s.clientes)) s.clientes = clone(DEFAULTS.clientes);
+    if (!s.clientes.some(function (c) { return /^amarilo\b/.test(String((c && c.nombre) || '').trim().toLowerCase()); })) {
+      var amariloDef = DEFAULTS.clientes.filter(function (c) { return c.nombre === 'Amarilo S.A.S.'; })[0];
+      if (amariloDef) s.clientes = s.clientes.concat([clone(amariloDef)]);
+    }
     (s.clientes || []).forEach(function (c) {
       if ((c.nombre || '').trim().toLowerCase() === 'permoda' && !c.correo) c.correo = DEFAULT_TO_EXTRA;
     });

@@ -175,3 +175,10 @@ input.locked-input[readonly]{background:#e8eef4;color:#1c2430;cursor:default}
 @media (max-width:420px){.line.cot{grid-template-columns:1fr 1fr 56px}.line.cot>label:first-child{grid-column:1/-1}}
 @media (max-width:420px){.sede-row{grid-template-columns:1fr 1.4fr 1fr}}
 @media print{.topbar,.actionbar{display:none}}
+
+/* Botón de acta precargada: entrega Amarilo (3 equipos) */
+.preset-choice{display:block;width:100%;text-align:left;border:2px solid #0C6B6B;border-radius:16px;padding:14px 16px;margin:-4px 0 14px;background:#eef8f7;color:#0b4f4f;font:inherit;cursor:pointer;box-shadow:0 2px 8px rgba(12,107,107,.15)}
+.preset-choice:active{transform:scale(.985)}
+.preset-choice .pc-k{display:block;font-size:14px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:#0C6B6B}
+.preset-choice .pc-t{display:block;font-size:20px;font-weight:800;line-height:1.25;margin-top:2px;color:#0b3d3d}
+.preset-choice .pc-d{display:block;font-size:16px;line-height:1.35;margin-top:6px;color:#335}
